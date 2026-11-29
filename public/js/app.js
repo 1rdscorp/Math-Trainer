@@ -1,6 +1,8 @@
 // Math Trainer — start-up, routing and the page header.
 
 import { createStore } from './core/store.js';
+import { createCloud } from './core/cloud.js';
+import { CLOUD, cloudEnabled } from './config.js';
 import { settings, apply as applySettings } from './core/settings.js';
 import { h, focusOn, fill } from './ui/dom.js';
 import { errorBox, loading } from './ui/components.js';
@@ -21,7 +23,16 @@ const ROUTES = [
   { re: /^\/about$/, nav: null, load: () => import('./views/about.js') },
 ];
 
-const store = createStore();
+function deviceStorage() {
+  try {
+    return globalThis.localStorage ?? null;
+  } catch {
+    return null; // storage blocked (for example in some private-browsing modes)
+  }
+}
+// Accounts that work across devices when config.js names a Supabase project; otherwise the app's own
+// server (if it is serving the app) or this device.
+const store = createStore({ cloud: cloudEnabled() ? createCloud(CLOUD, { local: deviceStorage() }) : null });
 const app = {
   store,
   settings,

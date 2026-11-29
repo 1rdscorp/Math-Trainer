@@ -57,7 +57,12 @@ merged into `main` is tested and published by `.github/workflows/pages.yml`, and
 | --- | --- | --- |
 | Guest (default) | This browser tab only | No. The app says so on the start page, the progress page and in the footer. |
 | "Save my progress", static hosting | This browser, on this device | Yes, on this device |
+| "Save my progress", static hosting + Supabase | Your free Supabase project | Yes, on any device |
 | "Save my progress", with the server | The server's `DATA_DIR` | Yes, on any device |
+
+**To let students sign in on any device while keeping GitHub Pages,** connect a free Supabase
+project: run `supabase/setup.sql` in it and put its URL and public key in `public/js/config.js`.
+Step-by-step guide: [docs/accounts-supabase.md](docs/accounts-supabase.md).
 
 An account is a made-up nickname and a secret word. No email, real name or other personal detail is
 asked for, and there is no password reset (there is nothing to send it to). Students can download or
