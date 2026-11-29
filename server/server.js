@@ -22,6 +22,7 @@ import { mkdir, readFile, writeFile, rename, unlink, readdir, stat } from 'node:
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { normalizeProgress } from '../public/js/core/progress.js';
+import { CLOUD, cloudEnabled } from '../public/js/config.js';
 
 const scrypt = promisify(crypto.scrypt);
 const gzip = promisify(zlib.gzip);
@@ -42,8 +43,18 @@ const MIME = {
   '.txt': 'text/plain; charset=utf-8',
 };
 
+function cloudOrigin() {
+  if (!cloudEnabled()) return '';
+  try {
+    return ` ${new URL(CLOUD.supabaseUrl).origin}`;
+  } catch {
+    return '';
+  }
+}
+
 const SECURITY_HEADERS = {
-  'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'",
+  // When config.js names a Supabase project, the browser must be allowed to reach it.
+  'Content-Security-Policy': `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'${cloudOrigin()}; object-src 'none'; base-uri 'self'; form-action 'self'`,
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',

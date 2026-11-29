@@ -4,8 +4,11 @@
 //                       when the tab or app is closed. Nothing is ever required of a guest.
 //   Signed in, device   used when the app is served as plain static files (no server). The account and
 //                       its progress are kept in this browser's localStorage.
-//   Signed in, server   used when the app is served by server/server.js. Progress is saved to the
-//                       account on the server, so the student can sign in from any device.
+//   Signed in, online   progress is saved to an online account, so the student can sign in from any
+//                       device. The account service is either Supabase (set up in config.js; works
+//                       with static hosting such as GitHub Pages) or the app's own server/server.js.
+//                       Both are reached through the same small "remote" interface below; the
+//                       session's `where` is 'server' for either.
 //
 // The store is created with its environment passed in, so the same code runs in tests.
 
@@ -87,6 +90,8 @@ export function createStore(env = {}) {
   const now = env.now ?? (() => Date.now());
   const later = env.setTimeout ?? ((fn, ms) => setTimeout(fn, ms));
   const saveDelay = env.saveDelay ?? 1200;
+  // A cross-device account service (core/cloud.js), or null to look for the app's own server.
+  const cloud = env.cloud ?? null;
 
   let doc = emptyProgress();
   let user = null; // { name, where: 'device' | 'server' }
@@ -133,8 +138,20 @@ export function createStore(env = {}) {
     return data;
   }
 
-  /** Is the account server available? (Static hosting has none; then accounts live on this device.) */
+  // The account service: Supabase when configured, otherwise the app's own server.
+  const remote = cloud ?? {
+    signup: (name, password, progress) => api('POST', 'api/signup', { name, password, progress }),
+    login: (name, password) => api('POST', 'api/login', { name, password }),
+    logout: () => api('POST', 'api/logout'),
+    me: () => api('GET', 'api/me'),
+    getProgress: () => api('GET', 'api/progress'),
+    saveProgress: (progress, opts) => api('PUT', 'api/progress', { progress }, opts),
+    deleteAccount: (name, password) => api('DELETE', 'api/account', { password }),
+  };
+
+  /** Is an online account service available? (Without one, accounts live on this device.) */
   function probeServer() {
+    if (cloud) return Promise.resolve(true);
     if (!serverProbe) {
       serverProbe = api('GET', 'api/health', undefined, { timeout: 3000 })
         .then((d) => d?.ok === true && d?.accounts === true)
@@ -176,7 +193,7 @@ export function createStore(env = {}) {
     const k = nameKey(user.name);
     const snapshotTime = doc.updatedAt;
     status = 'saving';
-    saving = api('PUT', 'api/progress', { progress: doc }, { keepalive })
+    saving = remote.saveProgress(doc, { keepalive })
       .then(() => {
         if (doc.updatedAt === snapshotTime) {
           remove(local, KEY.pending(k));
@@ -243,19 +260,19 @@ export function createStore(env = {}) {
   async function refreshFromServer() {
     const k = nameKey(user.name);
     try {
-      await api('GET', 'api/me');
+      await remote.me();
       if (readJson(local, KEY.pending(k))) {
         await pushNow(); // this device has changes the server has not seen yet
         return;
       }
-      const remote = await api('GET', 'api/progress');
+      const fresh = await remote.getProgress();
       if (!user) return; // signed out while the request was in flight
       if (readJson(local, KEY.pending(k))) {
         // The student answered something while we were asking: their work wins.
         await pushNow();
         return;
       }
-      doc = normalizeProgress(remote?.progress);
+      doc = normalizeProgress(fresh?.progress);
       writeJson(local, KEY.data(k), doc);
       status = 'saved';
       notify('replaced');
@@ -276,7 +293,7 @@ export function createStore(env = {}) {
     const pw = validatePassword(password);
     const k = nameKey(clean);
     if (await probeServer()) {
-      const res = await api('POST', 'api/signup', { name: clean, password: pw, progress: doc });
+      const res = await remote.signup(clean, pw, doc);
       becomeUser(res?.name ?? clean, 'server', doc);
     } else {
       if (readJson(local, KEY.account(k))) throw new StoreError('name-taken', 'That nickname is already used on this device. Try another one.');
@@ -299,13 +316,13 @@ export function createStore(env = {}) {
     let where;
     let displayName = clean;
     if (await probeServer()) {
-      const res = await api('POST', 'api/login', { name: clean, password: pw });
+      const res = await remote.login(clean, pw);
       displayName = res?.name ?? clean;
       where = 'server';
       if (readJson(local, KEY.pending(k))) {
         saved = readJson(local, KEY.data(k)); // unsaved changes from an expired session on this device
       } else {
-        saved = (await api('GET', 'api/progress'))?.progress;
+        saved = (await remote.getProgress())?.progress;
       }
     } else {
       const acct = readJson(local, KEY.account(k));
@@ -334,7 +351,7 @@ export function createStore(env = {}) {
         /* still sign out; the unsaved copy stays on this device for the next sign-in */
       }
       try {
-        await api('POST', 'api/logout');
+        await remote.logout();
       } catch {
         /* the cookie is cleared on the next successful request */
       }
@@ -347,7 +364,12 @@ export function createStore(env = {}) {
     if (!user) throw new StoreError('unauthorized', 'You are not signed in.');
     const k = nameKey(user.name);
     if (user.where === 'server') {
-      await api('DELETE', 'api/account', { password: String(password ?? '') });
+      try {
+        await remote.deleteAccount(user.name, String(password ?? ''));
+      } catch (err) {
+        if (err.code === 'bad-credentials') throw new StoreError('bad-credentials', 'That secret word is not right, so nothing was deleted.');
+        throw err;
+      }
     } else {
       const acct = readJson(local, KEY.account(k));
       if (!acct || hashSecret(String(password ?? ''), acct.salt) !== acct.hash) {

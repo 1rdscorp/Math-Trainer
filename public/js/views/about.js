@@ -1,5 +1,6 @@
 // How it works, the teaching approach, standards, privacy and accessibility.
 
+import { cloudEnabled } from '../config.js';
 import { h } from '../ui/dom.js';
 import { LEVELS, topicList } from '../content/index.js';
 import { TIERS, TARGET_SCORE, UP_STREAK, DOWN_STREAK } from '../core/engine.js';
@@ -87,7 +88,7 @@ export default function aboutView(ctx) {
         h('li', null, h('strong', null, 'Guests: '), 'progress is kept only while the page is open. Close the tab or the app and it is gone.'),
         h('li', null, h('strong', null, '"Save my progress": '), 'an account is a made-up nickname and a secret word. No email, no real name, no birthday.'),
         h('li', null, h('strong', null, 'What is saved: '), 'points, completed topics, quiz history, current levels, weak areas, and progress in the extras. Nothing else.'),
-        h('li', null, h('strong', null, 'Where: '), server ? 'on this site\'s server, so you can sign in from another device.' : 'in this browser on this device, or on the site\'s server if the site runs one (the sign-in window tells you which).'),
+        h('li', null, h('strong', null, 'Where: '), cloudEnabled() ? 'in the site\'s online account service (Supabase, a database the site owner set up), so you can sign in from any device. Only you can read your progress.' : server ? 'on this site\'s server, so you can sign in from another device.' : 'in this browser on this device, or on the site\'s server if the site runs one (the sign-in window tells you which).'),
         h('li', null, h('strong', null, 'No adverts, no tracking, no outside scripts or fonts. '), 'Display settings are remembered on the device.'),
         h('li', null, h('strong', null, 'Leaving: '), 'download or delete your data any time from the account window. Server accounts that are not used for a long time are deleted automatically.'),
       ),
